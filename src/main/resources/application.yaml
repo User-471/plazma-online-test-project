@@ -1,0 +1,10 @@
+ktor:
+  deployment:
+    port: 8080
+  application:
+    modules:
+      - plazma.online.test.project.HttpKt.configureHttp
+      - plazma.online.test.project.SecurityKt.configureSecurity
+      - plazma.online.test.project.ResourcesKt.configureResources
+      - plazma.online.test.project.HtmlDslKt.configureHtmlDsl
+      - plazma.online.test.project.RoutingKt.configureRouting
