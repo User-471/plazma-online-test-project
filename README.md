@@ -1,38 +1,51 @@
-# plazma-online-test-project
+# Plazma
 
-This project was created using the [Ktor Project Generator](https://start.ktor.io).
+Стартовая страница на Vue 3, TypeScript, Vite и PrimeVue проверяет соединение с Kotlin/Ktor через `GET /api/health`. При успешном ответе `{"status":"ok"}` страница показывает время запроса и HTTP-код. Кнопка запускает повторную проверку.
 
-Here are some useful links to get you started:
+## Локальная разработка
 
-* [Ktor Documentation](https://ktor.io/docs/home.html)
-* [Ktor GitHub page](https://github.com/ktorio/ktor)
-* [Ktor Slack chat](https://app.slack.com/client/T09229ZC6/C0A974TJ9). [Request an invite](https://surveys.jetbrains.com/s3/kotlin-slack-sign-up).
+Понадобятся JDK 21 и Node.js 22.12+ с npm. Все команды выполняются из корня проекта.
 
-## Features
+Для запуска приложения выполни одну команду в терминале IntelliJ IDEA.
 
-Here's a list of features included in this project:
-
-| Name                                                                  | Description                                                    |
-|-----------------------------------------------------------------------|----------------------------------------------------------------|
-| [AsyncAPI](https://start.ktor.io/p/com.asyncapi/server-asyncapi)      | Generates and serves AsyncAPI documentation                    |
-| [Authentication](https://start.ktor.io/p/io.ktor/server-auth)         | Provides extension point for handling the Authorization header |
-| [Authentication JWT](https://start.ktor.io/p/io.ktor/server-auth-jwt) | Handles JSON Web Token (JWT) bearer authentication scheme      |
-| [Resources](https://start.ktor.io/p/io.ktor/server-resources)         | Provides type-safe routing                                     |
-| [HTML DSL](https://start.ktor.io/p/org.jetbrains/server-html-dsl)     | Generates HTML from Kotlin DSL                                 |
-
-## Building & Running
-
-To build or run the project, use one of the following tasks:
-
-| Task              | Description       |
-|-------------------|-------------------|
-| `./gradlew test`  | Run the tests     |
-| `./gradlew build` | Build the project |
-| `./gradlew run`   | Run the server    |
-
-If the server starts successfully, you'll see the following output:
-
+```sh
+./gradlew run
 ```
-2024-12-04 14:32:45.584 [main] INFO  Application - Application started in 0.303 seconds.
-2024-12-04 14:32:45.682 [main] INFO  Application - Responding at http://0.0.0.0:8080
+
+Открой http://localhost:8080/. Для перезапуска останови сервер через Ctrl+C и повтори команду. Gradle установит зависимости при первом запуске и при изменении файлов пакетов, пересоберёт Vue при изменении исходников и запустит Ktor.
+
+### Обновление интерфейса без перезапуска
+
+Если нужен горячий перезапуск Vue, при работающем Ktor запусти Vite во втором терминале.
+
+```sh
+npm run dev --prefix frontend
 ```
+
+Открой адрес из вывода Vite, обычно http://localhost:5173. Vite пересылает запросы к `/api` в Ktor. Для проверки ошибки останови Ktor и нажми «Проверить ещё раз». После запуска Ktor повтори запрос.
+
+## Сборка и проверка
+
+```sh
+npm ci --prefix frontend
+npm run build --prefix frontend
+./gradlew test installDist
+./build/install/plazma-online-test-project/bin/plazma-online-test-project
+```
+
+Vite создаёт `frontend/dist`. Gradle включает содержимое этой папки в ресурсы Ktor при сборке. Для упаковки через `installDist` фронтенд собирается отдельно, как и в Docker.
+
+Открой http://localhost:8080/ и проверь http://localhost:8080/api/health. Оба адреса обслуживает один процесс.
+
+## Amvera
+
+Для проверки контейнера локально выполни команды при свободном порте 8080.
+
+```sh
+docker build -t plazma .
+docker run --rm -p 127.0.0.1:8080:8080 plazma
+```
+
+Для публикации создай приложение в Amvera с окружением Docker. Передай исходники из корня проекта вместе с `Dockerfile`, `.dockerignore`, `amvera.yml`, Gradle Wrapper и `frontend/package-lock.json`. Исключи из публикации личные файлы и переписку, включая историю Git с персональной ссылкой.
+
+Docker собирает фронтенд, запускает тесты Ktor и упаковывает приложение с Java 21. Внутренний порт 8080 указан в `amvera.yml`. После запуска проверь корневую страницу и `/api/health` на домене приложения.

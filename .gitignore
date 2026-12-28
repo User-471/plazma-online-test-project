@@ -1,2 +1,10 @@
 # Project exclude paths
 /.gradle/
+/build/
+/.kotlin/
+/frontend/node_modules/
+/frontend/dist/
+/vacancy-description.txt
+/test-project-description.txt
+.env
+.env.local
