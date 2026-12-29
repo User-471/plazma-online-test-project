@@ -1,5 +1,6 @@
 package plazma.online.test.project
 
+import io.ktor.client.call.body
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
@@ -15,11 +16,24 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class OrderApiTest {
+    @Test
+    fun `training invoice downloads as a PDF attachment`() = testApplication {
+        application { registerRoutes(null) }
+        val response = client.get("/materials/invoice-demo.pdf")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(ContentType.Application.Pdf, response.contentType())
+        assertEquals("attachment; filename=invoice-demo.pdf", response.headers[HttpHeaders.ContentDisposition])
+        val original = checkNotNull(javaClass.getResource("/materials/invoice-demo.pdf")).readBytes()
+        assertContentEquals(original, response.body<ByteArray>())
+        assertEquals(HttpStatusCode.NotFound, client.get("/materials/order.json").status)
+    }
+
     @Test
     fun `missing database is different from an unknown order`() = testApplication {
         application { registerRoutes(null) }

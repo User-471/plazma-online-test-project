@@ -1,5 +1,6 @@
 package plazma.online.test.project
 
+import io.ktor.http.ContentDisposition
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -60,6 +61,14 @@ internal fun Application.registerRoutes(database: DataSource?) {
                 call.respond(HttpStatusCode.NotFound, mapOf("error" to "order_not_found"))
             } else {
                 call.respond(order)
+            }
+        }
+        staticResources("/materials", "materials", index = null) {
+            modify { resource, call ->
+                val attachment = ContentDisposition.Attachment.withParameter(
+                    ContentDisposition.Parameters.FileName, resource.path.substringAfterLast('/')
+                )
+                call.response.header(HttpHeaders.ContentDisposition, attachment.toString())
             }
         }
         staticResources("/", "web", index = "index.html")

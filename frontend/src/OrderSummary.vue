@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { formatPrice, positionCount, type Order } from './order'
 
 const { order } = defineProps<{ order: Order }>()
@@ -11,6 +11,32 @@ const steps = [
 ] as const
 const current = computed(() => steps.findIndex(step => step.id === order.processingStatus))
 const pending = computed(() => order.items.filter(item => item.status === 'pending'))
+const downloading = ref(false)
+const downloadFailed = ref(false)
+
+async function downloadInvoice() {
+  if (downloading.value) return
+  downloading.value = true
+  downloadFailed.value = false
+  try {
+    const response = await fetch(order.invoice.url, { signal: AbortSignal.timeout(15000) })
+    if (!response.ok || response.headers.get('Content-Type')?.split(';')[0] !== 'application/pdf') {
+      throw new Error('Invoice unavailable')
+    }
+    const pdf = await response.blob()
+    if (!pdf.size) throw new Error('Empty invoice')
+
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(pdf)
+    link.download = order.invoice.filename
+    link.click()
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  } catch {
+    downloadFailed.value = true
+  } finally {
+    downloading.value = false
+  }
+}
 </script>
 
 <template>
@@ -52,6 +78,18 @@ const pending = computed(() => order.items.filter(item => item.status === 'pendi
         <div class="invoice-description">
           <p>За {{ positionCount(order.processedCount) }} с известной ценой.</p>
           <p v-if="pending.length">Когда появится цена на {{ pending.length === 1 ? 'последнюю позицию' : 'остальные товары' }}, сумма заявки может вырасти.</p>
+        </div>
+        <div class="invoice-download">
+          <button type="button" class="download" :aria-disabled="downloading" @click="downloadInvoice">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+            </svg>
+            {{ downloading ? 'Загружаем PDF…' : 'Скачать счёт · PDF' }}
+          </button>
+          <p v-if="downloadFailed" class="download-error" role="alert">
+            Не удалось скачать счёт. Попробуйте ещё раз.
+          </p>
         </div>
         <p v-if="order.invoice.isTraining" class="training">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"

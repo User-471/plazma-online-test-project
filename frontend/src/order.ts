@@ -40,6 +40,8 @@ export type Order = {
   }
   invoice: {
     number: string
+    filename: string
+    url: string
     isTraining: boolean
     note: string
   }
@@ -88,6 +90,8 @@ function isValidOrder(order: Order) {
     && order.currency === 'RUB'
     && typeof order.payer?.name === 'string'
     && typeof order.invoice?.number === 'string'
+    && typeof order.invoice.filename === 'string'
+    && order.invoice.url === '/materials/' + order.invoice.filename
     && Array.isArray(order.items)
     && order.items.every(isValidItem)
     && order.totalCount === order.items.length
