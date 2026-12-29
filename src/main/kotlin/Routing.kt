@@ -3,17 +3,30 @@ package plazma.online.test.project
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.install
 import io.ktor.server.application.log
 import io.ktor.server.http.content.staticResources
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.get
 import io.ktor.server.routing.routing
+import kotlinx.serialization.json.Json
 import java.sql.SQLException
+import javax.sql.DataSource
 
 fun Application.configureRouting() {
-    val database = configureDatabase()
+    registerRoutes(configureDatabase())
+}
+
+internal fun Application.registerRoutes(database: DataSource?) {
+    install(ContentNegotiation) {
+        json(Json { encodeDefaults = true })
+    }
     routing {
         get("/api/health") {
             call.response.header(HttpHeaders.CacheControl, "no-store")
@@ -33,6 +46,26 @@ fun Application.configureRouting() {
                 call.respondText("""{"status":"unavailable"}""", ContentType.Application.Json, HttpStatusCode.ServiceUnavailable)
             }
         }
+        get("/api/orders/{number}") {
+            call.response.header(HttpHeaders.CacheControl, "no-store")
+            if (database == null) return@get call.databaseUnavailable()
+            val number = checkNotNull(call.parameters["number"])
+            val order = try {
+                database.findOrder(number)
+            } catch (error: SQLException) {
+                call.application.log.warn("Order query failed, SQLState={}", error.sqlState)
+                return@get call.databaseUnavailable()
+            }
+            if (order == null) {
+                call.respond(HttpStatusCode.NotFound, mapOf("error" to "order_not_found"))
+            } else {
+                call.respond(order)
+            }
+        }
         staticResources("/", "web", index = "index.html")
     }
+}
+
+private suspend fun ApplicationCall.databaseUnavailable() {
+    respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "database_unavailable"))
 }

@@ -7,6 +7,7 @@ import io.ktor.server.application.ApplicationStopped
 import io.ktor.server.application.log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.flywaydb.core.Flyway
 import javax.sql.DataSource
 
 internal fun Application.configureDatabase(): DataSource? {
@@ -33,8 +34,18 @@ internal fun Application.configureDatabase(): DataSource? {
         addDataSourceProperty("socketTimeout", "5")
     }
     val pool = HikariDataSource(config)
+    try {
+        pool.migrate()
+    } catch (error: Exception) {
+        pool.close()
+        throw error
+    }
     monitor.subscribe(ApplicationStopped) { pool.close() }
     return pool
+}
+
+internal fun DataSource.migrate() {
+    Flyway.configure().dataSource(this).load().migrate()
 }
 
 internal suspend fun DataSource.checkConnection(): Boolean = withContext(Dispatchers.IO) {
