@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { formatPrice, positionCount, type Order } from './order'
 
 const { order } = defineProps<{ order: Order }>()
+defineEmits<{ showPending: [] }>()
 const steps = [
   { id: 'received', label: 'Получена', title: 'Заявка получена' },
   { id: 'matching', label: 'Подбор товаров', title: 'Подбираем товары' },
@@ -84,6 +85,13 @@ const pending = computed(() => order.items.filter(item => item.status === 'pendi
         </li>
       </ul>
       <p>{{ pending.length === 1 ? 'Эта позиция пока не входит' : 'Эти позиции пока не входят' }} в счёт.</p>
+      <button class="show-pending" type="button" aria-controls="order-items" @click="$emit('showPending')">
+        Показать в списке
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 4v16m-6-6 6 6 6-6" />
+        </svg>
+      </button>
     </div>
   </section>
 </template>

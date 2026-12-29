@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { defineAsyncComponent, nextTick, onMounted, ref } from 'vue'
+import { defineAsyncComponent, nextTick, onMounted, ref, useTemplateRef } from 'vue'
 import Button from 'primevue/button'
 import OrderSummary from './OrderSummary.vue'
+import OrderItems from './OrderItems.vue'
 import PayerDetails from './PayerDetails.vue'
 import { fetchOrder, type OrderState } from './order'
 
@@ -11,6 +12,7 @@ const SketchLink = import.meta.env.DEV || import.meta.env.MODE === 'sketch'
 
 const state = ref<OrderState>({ status: 'loading' })
 const title = ref<HTMLElement>()
+const items = useTemplateRef('items')
 
 async function loadOrder() {
   const retrying = state.value.status !== 'loading'
@@ -62,8 +64,9 @@ onMounted(loadOrder)
           Обновить
         </Button>
       </div>
-      <OrderSummary :order="state.order" />
+      <OrderSummary :order="state.order" @show-pending="items?.showPending()" />
       <PayerDetails :payer="state.order.payer" />
+      <OrderItems ref="items" :order="state.order" />
     </template>
   </main>
 </template>

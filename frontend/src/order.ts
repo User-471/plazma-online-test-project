@@ -1,3 +1,27 @@
+export type OrderItem = {
+  id: number
+  clientName: string
+  quantity: number
+  unit: string
+} & (
+  | {
+      status: 'matched'
+      supplierName: string
+      supplierSku: string
+      unitPriceKopecks: number
+      lineTotalKopecks: number
+      shippingEta: string | null
+    }
+  | {
+      status: 'pending'
+      supplierName: null
+      supplierSku: null
+      unitPriceKopecks: null
+      lineTotalKopecks: null
+      shippingEta: null
+    }
+)
+
 export type Order = {
   number: string
   processingStatus: 'received' | 'matching' | 'ready'
@@ -19,13 +43,7 @@ export type Order = {
     isTraining: boolean
     note: string
   }
-  items: {
-    id: number
-    clientName: string
-    quantity: number
-    unit: string
-    status: 'pending' | 'matched'
-  }[]
+  items: OrderItem[]
 }
 
 export type OrderState =
@@ -71,11 +89,26 @@ function isValidOrder(order: Order) {
     && typeof order.payer?.name === 'string'
     && typeof order.invoice?.number === 'string'
     && Array.isArray(order.items)
-    && order.items.every(item => item?.status === 'matched' || item?.status === 'pending')
+    && order.items.every(isValidItem)
     && order.totalCount === order.items.length
     && Number.isInteger(order.processedCount)
-    && order.processedCount >= 0 && order.processedCount <= order.totalCount
+    && order.processedCount === order.items.filter(item => item.status === 'matched').length
     && (order.totalKopecks === null || Number.isSafeInteger(order.totalKopecks))
+}
+
+function isValidItem(item: OrderItem) {
+  if (!Number.isInteger(item?.id) || typeof item.clientName !== 'string'
+      || !Number.isInteger(item.quantity) || item.quantity <= 0 || typeof item.unit !== 'string') {
+    return false
+  }
+  if (item.status === 'pending') {
+    return item.supplierName === null && item.supplierSku === null && item.unitPriceKopecks === null
+      && item.lineTotalKopecks === null && item.shippingEta === null
+  }
+  return item.status === 'matched'
+    && typeof item.supplierName === 'string' && typeof item.supplierSku === 'string'
+    && Number.isSafeInteger(item.unitPriceKopecks) && Number.isSafeInteger(item.lineTotalKopecks)
+    && (item.shippingEta === null || typeof item.shippingEta === 'string')
 }
 
 const rubles = new Intl.NumberFormat('ru-RU', {
@@ -84,8 +117,10 @@ const rubles = new Intl.NumberFormat('ru-RU', {
   minimumFractionDigits: 0,
 })
 
+const withKopecks = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' })
+
 export function formatPrice(kopecks: number) {
-  return rubles.format(kopecks / 100)
+  return (kopecks % 100 ? withKopecks : rubles).format(kopecks / 100)
 }
 
 const forms = new Intl.PluralRules('ru')

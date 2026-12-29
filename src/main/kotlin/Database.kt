@@ -45,7 +45,11 @@ internal fun Application.configureDatabase(): DataSource? {
 }
 
 internal fun DataSource.migrate() {
-    Flyway.configure().dataSource(this).load().migrate()
+    Flyway.configure()
+        .dataSource(this)
+        .connectRetries(2)
+        .load()
+        .migrate()
 }
 
 internal suspend fun DataSource.checkConnection(): Boolean = withContext(Dispatchers.IO) {
