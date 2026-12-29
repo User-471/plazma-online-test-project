@@ -4,7 +4,6 @@
 /.kotlin/
 /frontend/node_modules/
 /frontend/dist/
-/vacancy-description.txt
-/test-project-description.txt
+/dev_docs/
 .env
 .env.local

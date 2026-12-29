@@ -32,7 +32,7 @@ val buildFrontend by tasks.registering(Exec::class) {
     outputs.dir("frontend/dist")
 }
 
-tasks.run {
+tasks.named("run") {
     dependsOn(buildFrontend)
 }
 
