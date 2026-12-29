@@ -13,7 +13,7 @@ export type OrderItem = {
       shippingEta: string | null
     }
   | {
-      status: 'pending'
+      status: 'pending' | 'unavailable'
       supplierName: null
       supplierSku: null
       unitPriceKopecks: null
@@ -25,7 +25,7 @@ export type OrderItem = {
 export type Order = {
   number: string
   processingStatus: 'received' | 'matching' | 'ready'
-  paymentStatus: 'unpaid' | 'paid'
+  paymentStatus: 'unpaid' | 'paid' | null
   processedCount: number
   totalCount: number
   totalKopecks: number | null
@@ -38,7 +38,7 @@ export type Order = {
     email: string
     note: string
   }
-  invoice: {
+  invoice: null | {
     number: string
     filename: string
     url: string
@@ -55,9 +55,10 @@ export type OrderState =
 
 const trainingOrderNumber = '853933'
 
-export async function fetchOrder(): Promise<OrderState> {
+export async function fetchOrder(scenario: Order['processingStatus']): Promise<OrderState> {
   try {
-    const response = await fetch('/api/orders/' + trainingOrderNumber, {
+    const query = scenario === 'matching' ? '' : '?demo=' + scenario
+    const response = await fetch('/api/orders/' + trainingOrderNumber + query, {
       signal: AbortSignal.timeout(10000),
       cache: 'no-store',
       headers: { Accept: 'application/json' },
@@ -72,7 +73,7 @@ export async function fetchOrder(): Promise<OrderState> {
     if (!response.ok) throw new Error('Order request failed')
 
     const order: Order = await response.json()
-    if (!isValidOrder(order)) throw new Error('Invalid order response')
+    if (!isValidOrder(order) || order.processingStatus !== scenario) throw new Error('Invalid order response')
     return { status: 'loaded', order }
   } catch {
     return {
@@ -86,26 +87,34 @@ export async function fetchOrder(): Promise<OrderState> {
 function isValidOrder(order: Order) {
   return order?.number === trainingOrderNumber
     && ['received', 'matching', 'ready'].includes(order.processingStatus)
-    && ['unpaid', 'paid'].includes(order.paymentStatus)
     && order.currency === 'RUB'
     && typeof order.payer?.name === 'string'
-    && typeof order.invoice?.number === 'string'
-    && typeof order.invoice.filename === 'string'
-    && order.invoice.url === '/materials/' + order.invoice.filename
     && Array.isArray(order.items)
-    && order.items.every(isValidItem)
+    && order.items.every(item => isValidItem(item, order.processingStatus))
     && order.totalCount === order.items.length
     && Number.isInteger(order.processedCount)
     && order.processedCount === order.items.filter(item => item.status === 'matched').length
-    && (order.totalKopecks === null || Number.isSafeInteger(order.totalKopecks))
+    && isValidInvoice(order)
 }
 
-function isValidItem(item: OrderItem) {
+function isValidInvoice(order: Order) {
+  if (order.processingStatus === 'received') {
+    return order.invoice === null && order.paymentStatus === null
+      && order.totalKopecks === null && order.processedCount === 0
+  }
+  return typeof order.invoice?.number === 'string'
+    && typeof order.invoice.filename === 'string'
+    && order.invoice.url === '/materials/' + order.invoice.filename
+    && (order.paymentStatus === 'unpaid' || order.paymentStatus === 'paid')
+    && Number.isSafeInteger(order.totalKopecks)
+}
+
+function isValidItem(item: OrderItem, stage: Order['processingStatus']) {
   if (!Number.isInteger(item?.id) || typeof item.clientName !== 'string'
       || !Number.isInteger(item.quantity) || item.quantity <= 0 || typeof item.unit !== 'string') {
     return false
   }
-  if (item.status === 'pending') {
+  if (item.status === (stage === 'ready' ? 'unavailable' : 'pending')) {
     return item.supplierName === null && item.supplierSku === null && item.unitPriceKopecks === null
       && item.lineTotalKopecks === null && item.shippingEta === null
   }

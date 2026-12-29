@@ -60,7 +60,13 @@ internal fun Application.registerRoutes(database: DataSource?) {
             if (order == null) {
                 call.respond(HttpStatusCode.NotFound, mapOf("error" to "order_not_found"))
             } else {
-                call.respond(order)
+                // Демо меняет только ответ на этот запрос. Исходная заявка остаётся в PostgreSQL.
+                when (call.request.queryParameters["demo"]) {
+                    null -> call.respond(order)
+                    "received" -> call.respond(order.asReceived())
+                    "ready" -> call.respond(order.asReady())
+                    else -> call.respond(HttpStatusCode.BadRequest, mapOf("error" to "unknown_demo"))
+                }
             }
         }
         staticResources("/materials", "materials", index = null) {

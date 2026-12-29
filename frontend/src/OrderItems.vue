@@ -6,29 +6,32 @@ const { order } = defineProps<{ order: Order }>()
 type Filter = 'all' | OrderItem['status']
 const filter = ref<Filter>('all')
 const section = useTemplateRef('section')
+const remaining = computed<{ id: 'unavailable' | 'pending'; label: string }>(() => order.processingStatus === 'ready'
+  ? { id: 'unavailable', label: 'Без предложения' }
+  : { id: 'pending', label: 'В подборе' })
 const filters = computed(() => [
   { id: 'all', label: 'Все', count: order.totalCount },
   { id: 'matched', label: 'Подобраны', count: order.processedCount },
-  { id: 'pending', label: 'В подборе', count: order.totalCount - order.processedCount },
+  { ...remaining.value, count: order.totalCount - order.processedCount },
 ] as const)
 const visibleItems = computed(() => filter.value === 'all'
   ? order.items
   : order.items.filter(item => item.status === filter.value))
 
-function showPending() {
-  filter.value = 'pending'
-  section.value?.querySelector<HTMLButtonElement>('[value="pending"]')?.focus({ preventScroll: true })
+function showUnmatched() {
+  filter.value = remaining.value.id
+  section.value?.querySelector<HTMLButtonElement>(`[value="${filter.value}"]`)?.focus({ preventScroll: true })
   section.value?.scrollIntoView({ block: 'start' })
 }
 
-defineExpose({ showPending })
+defineExpose({ showUnmatched })
 </script>
 
 <template>
   <section id="order-items" ref="section" class="items panel" aria-labelledby="items-title">
     <div class="items-header">
       <h2 id="items-title">Позиции заявки</h2>
-      <div class="filters" role="group" aria-label="Фильтр по статусу подбора">
+      <div v-if="order.processingStatus !== 'received'" class="filters" role="group" aria-label="Фильтр по статусу подбора">
         <button v-for="option in filters" :key="option.id" type="button" :value="option.id"
                 :aria-pressed="filter === option.id" aria-controls="positions"
                 @click="filter = option.id">
@@ -51,7 +54,7 @@ defineExpose({ showPending })
         </tr>
       </thead>
       <tbody>
-        <tr v-for="item in visibleItems" :key="item.id" :class="{ waiting: item.status === 'pending' }">
+        <tr v-for="item in visibleItems" :key="item.id" :class="{ waiting: item.status !== 'matched' && order.processingStatus !== 'received' }">
           <th scope="row"><span class="label" aria-hidden="true">Позиция № </span>{{ item.id }}</th>
           <td class="request">
             <span class="label" aria-hidden="true">Ваша заявка</span>
@@ -63,7 +66,8 @@ defineExpose({ showPending })
               <strong>{{ item.supplierName }}</strong>
               <small>Артикул {{ item.supplierSku }}</small>
             </template>
-            <span v-else class="waiting-label">В подборе</span>
+            <span v-else-if="order.processingStatus === 'received'">Ожидает подбора</span>
+            <span v-else class="waiting-label">{{ remaining.label }}</span>
           </td>
           <td class="number quantity">
             <span class="label" aria-hidden="true">Кол-во</span>
@@ -84,14 +88,16 @@ defineExpose({ showPending })
             </td>
           </template>
           <td v-else class="waiting-note" colspan="3">
-            Уточняем цену и срок отгрузки. В счёт пока не входит.
+            <template v-if="order.processingStatus === 'received'">Цена и срок появятся после подбора.</template>
+            <template v-else-if="item.status === 'unavailable'">Поставщик не нашёл товар. В счёт не входит.</template>
+            <template v-else>Уточняем цену и срок отгрузки. В счёт пока не входит.</template>
           </td>
         </tr>
       </tbody>
     </table>
     <p v-else id="positions" class="empty">В этой группе пока нет позиций.</p>
 
-    <div v-if="order.totalKopecks !== null && filter !== 'pending'" class="invoice-total">
+    <div v-if="order.totalKopecks !== null && filter !== remaining.id" class="invoice-total">
       <span>Итого за {{ positionCount(order.processedCount) }}</span>
       <strong>{{ formatPrice(order.totalKopecks) }}</strong>
     </div>

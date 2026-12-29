@@ -5,20 +5,38 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal data class Order(
     val number: String,
-    val paymentStatus: String,
+    val paymentStatus: String?,
     val currency: String,
     val payer: Payer,
-    val invoice: Invoice,
+    val invoice: Invoice?,
     val items: List<OrderItem>,
 ) {
     val totalCount = items.size
     val processedCount = items.count { it.status == "matched" }
-    val processingStatus = when (processedCount) {
-        0 -> "received"
-        totalCount -> "ready"
+    val processingStatus = when {
+        items.none { it.status == "pending" } -> "ready"
+        processedCount == 0 -> "received"
         else -> "matching"
     }
     val totalKopecks = items.mapNotNull { it.lineTotalKopecks }.reduceOrNull(Math::addExact)
+
+    fun asReceived() = copy(
+        invoice = null,
+        paymentStatus = null,
+        items = items.map {
+            it.copy(
+                supplierName = null,
+                supplierSku = null,
+                unitPriceKopecks = null,
+                shippingEta = null,
+                status = "pending",
+            )
+        },
+    )
+
+    fun asReady() = copy(
+        items = items.map { if (it.status == "pending") it.copy(status = "unavailable") else it },
+    )
 }
 
 @Serializable

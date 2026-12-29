@@ -75,6 +75,43 @@ class OrderApiTest {
     }
 
     @Test
+    fun `demo views keep the original order and invoice independent of the visitor`() = withTestSchema { db, _ ->
+        db.migrate()
+        testApplication {
+            application { registerRoutes(db) }
+            val url = "/api/orders/853933"
+            val otherVisitor = createClient {}
+            val original = Json.parseToJsonElement(otherVisitor.get(url).bodyAsText()).jsonObject
+            val received = Json.parseToJsonElement(client.get("$url?demo=received").bodyAsText()).jsonObject
+            assertEquals("received", received.getValue("processingStatus").jsonPrimitive.content)
+            assertEquals(0, received.getValue("processedCount").jsonPrimitive.int)
+            for (field in listOf("invoice", "paymentStatus", "totalKopecks")) {
+                assertEquals(JsonNull, received.getValue(field), field)
+            }
+            val items = received.getValue("items").jsonArray
+            assertEquals(10, items.size)
+            for (item in items) {
+                assertEquals("pending", item.jsonObject.getValue("status").jsonPrimitive.content)
+                for (field in listOf("supplierName", "supplierSku", "unitPriceKopecks", "lineTotalKopecks", "shippingEta")) {
+                    assertEquals(JsonNull, item.jsonObject.getValue(field), field)
+                }
+            }
+
+            val ready = Json.parseToJsonElement(client.get("$url?demo=ready").bodyAsText()).jsonObject
+            assertEquals("ready", ready.getValue("processingStatus").jsonPrimitive.content)
+            for (field in listOf("invoice", "paymentStatus", "totalKopecks", "processedCount")) {
+                assertEquals(original.getValue(field), ready.getValue(field), field)
+            }
+            val offers = ready.getValue("items").jsonArray
+            assertEquals(original.getValue("items").jsonArray.take(9), offers.take(9))
+            assertEquals("unavailable", offers.last().jsonObject.getValue("status").jsonPrimitive.content)
+            assertEquals(JsonNull, offers.last().jsonObject.getValue("lineTotalKopecks"))
+            assertEquals(original, Json.parseToJsonElement(otherVisitor.get(url).bodyAsText()).jsonObject)
+            assertEquals(HttpStatusCode.BadRequest, client.get("$url?demo=unknown").status)
+        }
+    }
+
+    @Test
     fun `unknown order returns 404`() = withTestSchema { db, _ ->
         db.migrate()
         testApplication {

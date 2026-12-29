@@ -3,19 +3,20 @@ import { computed, ref } from 'vue'
 import { formatPrice, positionCount, type Order } from './order'
 
 const { order } = defineProps<{ order: Order }>()
-defineEmits<{ showPending: [] }>()
+defineEmits<{ showUnmatched: [] }>()
 const steps = [
   { id: 'received', label: 'Получена', title: 'Заявка получена' },
   { id: 'matching', label: 'Подбор товаров', title: 'Подбираем товары' },
   { id: 'ready', label: 'Предложение', title: 'Предложение готово' },
 ] as const
 const current = computed(() => steps.findIndex(step => step.id === order.processingStatus))
-const pending = computed(() => order.items.filter(item => item.status === 'pending'))
+const exceptions = computed(() => order.items.filter(item => item.status !== 'matched'))
+const ready = computed(() => order.processingStatus === 'ready')
 const downloading = ref(false)
 const downloadFailed = ref(false)
 
 async function downloadInvoice() {
-  if (downloading.value) return
+  if (!order.invoice || downloading.value) return
   downloading.value = true
   downloadFailed.value = false
   try {
@@ -54,10 +55,10 @@ async function downloadInvoice() {
           {{ step.label }}
         </li>
       </ol>
-      <h2 id="progress-title">{{ steps[current].title }}</h2>
+      <h2 id="progress-title" aria-live="polite">{{ steps[current].title }}</h2>
       <p class="count">Подобрано {{ order.processedCount }} из {{ order.totalCount }} позиций</p>
       <p v-if="order.processingStatus === 'matching'">
-        Уточняем цену и срок отгрузки{{ pending.length === 1 ? ' по последней позиции' : ' по оставшимся позициям' }}.
+        Уточняем цену и срок отгрузки{{ exceptions.length === 1 ? ' по последней позиции' : ' по оставшимся позициям' }}.
         Когда закончим, обновим предложение. От вас пока ничего не требуется.
       </p>
       <p v-else-if="order.processingStatus === 'received'">
@@ -67,7 +68,7 @@ async function downloadInvoice() {
     </section>
 
     <section class="invoice" aria-labelledby="invoice-title">
-      <template v-if="order.totalKopecks !== null">
+      <template v-if="order.invoice && order.totalKopecks !== null">
         <div class="invoice-heading">
           <h2 id="invoice-title">Счёт № {{ order.invoice.number }}</h2>
           <span class="payment" :class="{ paid: order.paymentStatus === 'paid' }">
@@ -77,7 +78,7 @@ async function downloadInvoice() {
         <div class="amount">{{ formatPrice(order.totalKopecks) }}</div>
         <div class="invoice-description">
           <p>За {{ positionCount(order.processedCount) }} с известной ценой.</p>
-          <p v-if="pending.length">Когда появится цена на {{ pending.length === 1 ? 'последнюю позицию' : 'остальные товары' }}, сумма заявки может вырасти.</p>
+          <p v-if="!ready && exceptions.length">Когда появится цена на {{ exceptions.length === 1 ? 'последнюю позицию' : 'остальные товары' }}, сумма заявки может вырасти.</p>
         </div>
         <div class="invoice-download">
           <button type="button" class="download" :aria-disabled="downloading" @click="downloadInvoice">
@@ -106,24 +107,25 @@ async function downloadInvoice() {
     </section>
   </div>
 
-  <section v-if="order.processingStatus === 'matching' && pending.length" class="pending panel"
+  <section v-if="order.processingStatus !== 'received' && exceptions.length" class="pending panel"
            aria-labelledby="pending-title">
-    <div class="clock" aria-hidden="true">
+    <div v-if="!ready" class="clock" aria-hidden="true">
       <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor"
            stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
         <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
       </svg>
     </div>
     <div>
-      <h2 id="pending-title">Ещё в подборе</h2>
+      <h2 id="pending-title">{{ ready ? 'Без предложения' : 'Ещё в подборе' }}</h2>
       <ul>
-        <li v-for="item in pending" :key="item.id">
+        <li v-for="item in exceptions" :key="item.id">
           <strong>{{ item.clientName }}</strong>
           <span>{{ item.quantity }}&nbsp;{{ item.unit }}</span>
         </li>
       </ul>
-      <p>{{ pending.length === 1 ? 'Эта позиция пока не входит' : 'Эти позиции пока не входят' }} в счёт.</p>
-      <button class="show-pending" type="button" aria-controls="order-items" @click="$emit('showPending')">
+      <p v-if="ready">Поставщик не смог подобрать товар. В счёт он не вошёл.</p>
+      <p v-else>{{ exceptions.length === 1 ? 'Эта позиция пока не входит' : 'Эти позиции пока не входят' }} в счёт.</p>
+      <button class="show-pending" type="button" aria-controls="order-items" @click="$emit('showUnmatched')">
         Показать в списке
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
